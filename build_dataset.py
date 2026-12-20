@@ -9,8 +9,21 @@ Sources of truth (no hand-typed new prices):
   * <site>/price-change-history/      -- recorded events + monitoring coverage
 
 Verification status per row comes from the 2026-12-18 price-antenna run
-(text extraction of each vendor's official pricing page; JavaScript-rendered
-prices that could not be read are labelled as not read, never as "unchanged").
+(text extraction of each vendor's official pricing page) plus the
+2026-12-20 rendered-page / official-file follow-up that re-read the six
+JavaScript-rendered price sets (Kit, Mailchimp, ActiveCampaign, Brevo,
+Campaign Monitor, Sender), re-confirmed HubSpot Starter's list price, and
+checked AWeber's and GetResponse's plan display. Rendered checks were logged
+out, viewed from Japan, with USD selected where a currency switch was
+offered; regional displays are labelled as such and never passed off as US
+prices. A plan not shown on a pricing page is recorded as not shown, never
+as discontinued. The 2026-12-20 checks produced no confirmed vendor price
+change: Campaign Monitor's figures are a current-display update (the earlier
+record's basis was not fixed tightly enough to call the difference a
+change), Kit's 3.5% + $0.30 selling fee corrects our own earlier log entry,
+and Mailchimp's paid figures are official-guide references with the region
+not stated. Rows the follow-up did not touch keep their 2026-12-18 status
+and check date.
 
 Documented reconciliations (the only places a dataset price is not a direct
 copy of a tools.json numeric field -- each is asserted against the site's own
@@ -19,9 +32,25 @@ price note at build time):
      $800 annual-billing figure in both numeric fields; its price note states
      "$890/month on monthly billing").
   2. HubSpot Enterprise is annual billing only, so no monthly row is emitted.
-  3. Brevo annual prices are yearly totals stated in the price notes
-     ($97 / $194 / $5,389 per year); they are kept as per-year figures and
-     are NOT divided into invented monthly equivalents.
+  3. Additional verified tier rows (EXTRA_TIERS below): the subscriber bands
+     re-read on 2026-12-20 for Kit (3,000 / 5,000 / 10,000), Sender
+     (1,000 / 2,500 / 5,000 / 10,000) and Campaign Monitor (501-2,500) live
+     in the site record's price notes, not its numeric starting-price
+     fields. Each band is asserted against the price note at build time.
+     Annual figures are emitted only where the note states one -- Sender's
+     5,000 / 10,000 annual prices are NOT computed from its 20% discount.
+     Older bands that were not re-read in this round (e.g. EmailOctopus)
+     stay in price_note only, so this is not a full tier matrix.
+  4. Brevo annual prices were yearly totals in the 2026-12-18 snapshot; the
+     2026-12-20 rendered check read monthly figures billed yearly
+     ($8.08 / $16.17 / $449.08) directly into the site record, so that
+     reconciliation is retired. Brevo Enterprise showed "Custom price"
+     with no starting figure, so it is a custom row with no price.
+  5. Not-shown plans keep a row with no price: AWeber Unlimited (no card or
+     mention on the pricing page, 2026-12-20; the old $899 is not a current
+     price) and GetResponse Free (14-day trial shown instead). Neither is
+     asserted to be discontinued. ActiveCampaign showed annual billing
+     only, so it has no monthly rows.
 
 Empty fields stay empty. Custom/quote plans and unverified prices get a row
 with no price, so the gap is visible instead of estimated.
@@ -39,7 +68,9 @@ import sys
 from html.parser import HTMLParser
 from pathlib import Path
 
-ANTENNA_DATE = "2026-12-18"
+ANTENNA_DATE = "2026-12-18"      # full text-antenna run (16/16 pages)
+RENDERED_DATE = "2026-12-20"     # rendered-page / official-file follow-up
+SNAPSHOT_DATE = "2026-12-20"
 SITE_URL = "https://saasstackreview.com/"
 
 RECONFIRMED = "verified_antenna_reconfirmed_2026-12-18"
@@ -49,6 +80,10 @@ UNRESOLVED = "verified_prior_antenna_unresolved_2026-12-18"
 PRESENCE = "verified_prior_presence_unconfirmed_2026-12-18"
 CUSTOM = "custom_quote_no_public_price"
 UNVERIFIED = "price_unverified_left_empty"
+RECONFIRMED20 = "verified_rendered_page_or_official_file_2026-12-20"
+PARTIAL20 = "verified_partially_reconfirmed_2026-12-20"
+GUIDE20 = "verified_official_guide_region_not_stated_2026-12-20"
+NOT_SHOWN20 = "not_shown_on_pricing_page_2026-12-20"
 
 FIELDS = [
     "tool", "tool_slug", "dataset_scope", "plan", "billing", "price_usd",
@@ -66,7 +101,7 @@ TIERS = {
     ("hubspot", "Starter"): 1000, ("hubspot", "Professional"): 2000,
     ("hubspot", "Enterprise"): 10000,
     ("kit", "Free"): 10000, ("kit", "Creator"): 1000, ("kit", "Pro"): 1000,
-    ("getresponse", "Free"): 500, ("getresponse", "Starter"): 1000,
+    ("getresponse", "Starter"): 1000,
     ("getresponse", "Marketer"): 1000, ("getresponse", "Creator"): 1000,
     ("mailchimp", "Free"): 250, ("mailchimp", "Essentials"): 500,
     ("mailchimp", "Standard"): 500, ("mailchimp", "Premium"): 10000,
@@ -76,6 +111,8 @@ TIERS = {
     ("mailerlite", "Free"): 250, ("mailerlite", "Comfort"): 500,
     ("mailerlite", "Power"): 500,
     ("aweber", "Free"): 500, ("aweber", "Lite"): 500, ("aweber", "Plus"): 500,
+    ("campaign-monitor", "Lite"): 500, ("campaign-monitor", "Essentials"): 500,
+    ("campaign-monitor", "Premier"): 500,
     ("emailoctopus", "Starter"): 2500, ("emailoctopus", "Pro"): 500,
     ("beehiiv", "Free"): 2500, ("beehiiv", "Lite"): 1000,
     ("beehiiv", "Pro"): 1000,
@@ -86,6 +123,50 @@ TIERS = {
     ("systeme-io", "Webinar"): 10000,
 }
 
+# Additional subscriber bands re-read 2026-12-20, asserted against the site
+# price note (see reconciliation 3 in the header).
+# (slug, plan) -> (note fragments that must be present,
+#                  [(tier, billing, price, contacts text), ...])
+EXTRA_TIERS = {
+    ("kit", "Creator"): (
+        ["At 3,000 subscribers: $59/month, $50/month billed yearly",
+         "At 5,000: $89/month, $75/month billed yearly",
+         "At 10,000: $139/month, $116/month billed yearly"],
+        [(3000, "monthly", 59), (3000, "annual", 50),
+         (5000, "monthly", 89), (5000, "annual", 75),
+         (10000, "monthly", 139), (10000, "annual", 116)]),
+    ("kit", "Pro"): (
+        ["At 3,000 subscribers: $99/month, $83/month billed yearly",
+         "At 5,000: $139/month, $116/month billed yearly",
+         "At 10,000: $189/month, $158/month billed yearly"],
+        [(3000, "monthly", 99), (3000, "annual", 83),
+         (5000, "monthly", 139), (5000, "annual", 116),
+         (10000, "monthly", 189), (10000, "annual", 158)]),
+    ("sender", "Standard"): (
+        ["$15/month at 1,000 subscribers", "$27/month at 2,500 subscribers",
+         "$12/month at 1,000", "$21.60/month at 2,500",
+         "At 5,000 subscribers: $39/month", "at 10,000: $69/month"],
+        [(1000, "monthly", 15), (1000, "annual", 12),
+         (2500, "monthly", 27), (2500, "annual", 21.6),
+         (5000, "monthly", 39), (10000, "monthly", 69)]),
+    ("sender", "Professional"): (
+        ["$20/month at 1,000 subscribers", "$44/month at 2,500 subscribers",
+         "$16/month at 1,000",
+         "At 5,000 subscribers: $79/month", "at 10,000: $127/month"],
+        [(1000, "monthly", 20), (1000, "annual", 16),
+         (2500, "monthly", 44),
+         (5000, "monthly", 79), (10000, "monthly", 127)]),
+    ("campaign-monitor", "Lite"): (
+        ["At 501-2,500 subscribers: $47/month on monthly billing"],
+        [(2500, "monthly", 47)]),
+    ("campaign-monitor", "Essentials"): (
+        ["At 501-2,500 subscribers: $74/month on monthly billing"],
+        [(2500, "monthly", 74)]),
+    ("campaign-monitor", "Premier"): (
+        ["At 501-2,500 subscribers: $182/month on monthly billing"],
+        [(2500, "monthly", 182)]),
+}
+
 JS = ("Paid prices are JavaScript-rendered and were not readable in the "
       "2026-12-18 text extraction; the earlier verified figure is kept and "
       "is not claimed to be unchanged.")
@@ -93,47 +174,50 @@ JS = ("Paid prices are JavaScript-rendered and were not readable in the "
 # (slug, plan, billing-or-"*") -> (status, antenna note). Most specific wins.
 STATUS = {
     ("hubspot", "Free", "*"): (PARTIAL, "2026-12-18: 2,000 sends/month and branding re-read; the 2-user cap was not in the extraction."),
-    ("hubspot", "Starter", "*"): (UNRESOLVED, "2026-12-18: the official page extraction showed only a $7/month display price, with no list price or promotion terms visible. The $20/seat list price verified 2026-12-11 is kept; whether the promotion continues or the list price changed needs a rendered-page check."),
+    ("hubspot", "Starter", "*"): (RECONFIRMED20, "2026-12-18: the pricing-page extraction showed only a $7/month display price. 2026-12-20: HubSpot's official Starter page re-confirmed the list price (normally $20/month per seat) and the limited-time offer for new customers ($7 annual / $10 monthly), so the $7 was a promotion, not a list-price change. Budget at $20/seat."),
     ("hubspot", "Professional", "monthly"): (NOT_READ, "2026-12-18: only the $800 annual-billing figure was in the extraction; the $890 monthly-billing figure, onboarding fee and extra-contact block price were not re-read."),
     ("hubspot", "Professional", "annual"): (PARTIAL, "2026-12-18: $800/month, 2,000 included marketing contacts, 10x sends and 3 Core Seats re-read; onboarding fee and extra-contact block price were not in the extraction."),
     ("hubspot", "Enterprise", "*"): (PARTIAL, "2026-12-18: $3,600/month, 10,000 included marketing contacts, 20x sends and 5 Core Seats re-read; onboarding fee was not in the extraction."),
-    ("kit", "Free", "*"): (PARTIAL, "2026-12-18: 10,000-subscriber cap and user counts re-read; send terms were not fully in the extraction."),
-    ("kit", "Creator", "*"): (NOT_READ, JS),
-    ("kit", "Pro", "*"): (NOT_READ, JS),
-    ("getresponse", "Free", "*"): (NOT_READ, "2026-12-18: free-plan contact and send caps were not present as numbers in the pricing-page extraction."),
+    ("kit", "Free", "*"): (PARTIAL, "2026-12-18: 10,000-subscriber cap and user counts re-read; send terms were not fully in the extraction. The 2026-12-20 rendered check covered the paid tiers and selling fees, not the free caps."),
+    ("kit", "Creator", "*"): (RECONFIRMED20, "2026-12-20 rendered-page check (logged out, from Japan, USD): paid tiers at 1,000 / 3,000 / 5,000 / 10,000 subscribers re-read on kit.com/pricing, monthly and billed yearly -- the 5,000 Creator figure is $89/month ($75 billed yearly), back in the record with a source after being removed on 2026-12-19 for having none. Selling fee 3.5% + $0.30 per transaction on all plans, Paid Recommendations 23.5%; our earlier log entry recording a fee change was our own record's error, corrected 2026-12-20, not a Kit price change. No confirmed Kit price change."),
+    ("kit", "Pro", "*"): (RECONFIRMED20, "2026-12-20 rendered-page check (logged out, from Japan, USD): paid tiers at 1,000 / 3,000 / 5,000 / 10,000 subscribers re-read on kit.com/pricing, monthly and billed yearly -- the 5,000 Creator figure is $89/month ($75 billed yearly), back in the record with a source after being removed on 2026-12-19 for having none. Selling fee 3.5% + $0.30 per transaction on all plans, Paid Recommendations 23.5%; our earlier log entry recording a fee change was our own record's error, corrected 2026-12-20, not a Kit price change. No confirmed Kit price change."),
+    ("getresponse", "Free", "*"): (NOT_SHOWN20, "2026-12-20: no free-plan card or column on the official pricing page -- a 14-day trial only. The earlier record (500 contacts, 2,500 newsletter sends/month, 2026-11-29) is kept in the price note as history. Not shown is not a vendor statement that the plan was discontinued, so no price and no caps are asserted as current."),
     ("getresponse", "Starter", "*"): (RECONFIRMED, "2026-12-18: price, annual discount and unlimited sends re-read and matched."),
     ("getresponse", "Marketer", "*"): (RECONFIRMED, "2026-12-18: price, annual discount and unlimited sends re-read and matched."),
-    ("getresponse", "Creator", "*"): (PARTIAL, "2026-12-18: price re-read and matched. The official FAQ in the same extraction states 5 users; our site record leaves users empty, so that item is pending incorporation and is not in the users field."),
-    ("getresponse", "MAX", "*"): (CUSTOM, "2026-12-18: the pricing page labels the custom tier 'Enterprise' (custom pricing); vendor help material describes the Enterprise package as part of the GetResponse MAX brand. Name alignment is pending; no public price either way."),
+    ("getresponse", "Creator", "*"): (PARTIAL20, "2026-12-18: price re-read and matched. 2026-12-20: 5 Creator users confirmed on the official pages and incorporated; the paid price itself was not re-read that day."),
+    ("getresponse", "Enterprise (GetResponse MAX)", "*"): (CUSTOM, "2026-12-20: the pricing page labels the custom tier 'Enterprise' and official help states the Enterprise package belongs to the GetResponse MAX brand, so the record now carries both names. No public price.", "2026-12-20"),
     ("mailchimp", "Free", "*"): (RECONFIRMED, "2026-12-18: 250 contacts, 500 sends/month, 250/day, 1 seat and 1 audience re-read and matched."),
-    ("mailchimp", "Essentials", "*"): (UNVERIFIED, "Starting price could not be verified from the official pages (JavaScript-rendered) and is left empty. 2026-12-18: 10x sends, 3 seats and the 50,000-contact maximum re-read."),
-    ("mailchimp", "Standard", "*"): (NOT_READ, JS + " 2026-12-18: 12x sends, 5 seats and the 100,000-contact maximum re-read."),
-    ("mailchimp", "Premium", "*"): (UNVERIFIED, "Starting price could not be verified from the official pages and is left empty. 2026-12-18: the current comparison table gives the Premium maximum as a custom plan (with high-volume/custom notes above 200,000-250,000 contacts), so the 200,000 figure in our earlier record is weakly supported and pending re-verification."),
-    ("activecampaign", "*", "*"): (NOT_READ, "2026-12-18: the pricing-page extraction contained only feature-table fragments -- no plan names, prices, limits or trial terms. Earlier verified figures are kept and are not claimed to be unchanged."),
-    ("brevo", "Free", "*"): (PARTIAL, "2026-12-18: 300 emails/day re-read; the 100,000-contact storage cap was not in the extraction."),
-    ("brevo", "*", "*"): (NOT_READ, JS),
+    ("mailchimp", "Essentials", "*"): (GUIDE20, "2026-12-20: paid figures are from Mailchimp's official guide and pricing-page index, with the region not stated -- a consistent reference, not a confirmed current US price. Viewed from Japan the pricing page first showed JPY and, after switching to USD, regional figures (Essentials $7.99 and Standard $11.68 at 500 contacts, Premium $233.54 at 10,000); those are kept separate in the price note and never mixed into comparisons. No confirmed Mailchimp price change."),
+    ("mailchimp", "Standard", "*"): (GUIDE20, "2026-12-20: paid figures are from Mailchimp's official guide and pricing-page index, with the region not stated -- a consistent reference, not a confirmed current US price. Viewed from Japan the pricing page first showed JPY and, after switching to USD, regional figures (Essentials $7.99 and Standard $11.68 at 500 contacts, Premium $233.54 at 10,000); those are kept separate in the price note and never mixed into comparisons. No confirmed Mailchimp price change."),
+    ("mailchimp", "Premium", "*"): (GUIDE20, "2026-12-20: $350/month from Mailchimp's official guide and pricing-page index, region not stated -- not a confirmed current US price. From Japan with USD selected the regular price shown at 10,000 contacts was $233.54, a regional display kept separate. The comparison pages point to a custom plan above the published bands (high-volume above 200,000 contacts, custom Premium above 250,000), so 200,000 is no longer written as a storage ceiling."),
+    ("activecampaign", "*", "*"): (RECONFIRMED20, "2026-12-20 rendered-page check (logged out, from Japan, USD, 1,000 contacts): annual billing only -- Starter $15 / Plus $49 / Pro $79 / Enterprise $145 per month billed annually, sends 10x / 10x / 12x / 15x the contact tier, 14-day trial with no credit card. No monthly-billing prices were displayed, so none are recorded. No confirmed price change."),
+    ("brevo", "Free", "*"): (PARTIAL, "2026-12-18: 300 emails/day re-read; the 100,000-contact storage cap was not in the extraction. The 2026-12-20 rendered check covered the paid plans."),
+    ("brevo", "Enterprise", "*"): (CUSTOM, "2026-12-20: 'Custom price' on the official pricing page, with no starting figure shown. Our earlier $2,499 is not carried as a current price, and a missing figure is not asserted as a price change.", "2026-12-20"),
+    ("brevo", "*", "*"): (RECONFIRMED20, "2026-12-20 rendered-page check (logged out, from Japan; the page first showed JPY, then USD was selected): Starter $9 / Standard $18 / Professional $499 monthly, $8.08 / $16.17 / $449.08 per month billed yearly. The yearly figures replace the yearly totals in the 2026-12-18 snapshot because the page now states monthly equivalents directly. No confirmed price change."),
     ("mailerlite", "Free", "*"): (RECONFIRMED, "2026-12-18: 250 subscribers, 2,500 emails/month and 2 seats re-read and matched."),
     ("mailerlite", "Comfort", "monthly"): (PARTIAL, "2026-12-18: $12 starting price, 10x sends and 3 seats re-read; the 500-subscriber starting tier was not explicit in the extraction."),
     ("mailerlite", "Power", "monthly"): (PARTIAL, "2026-12-18: $25 starting price and unlimited sending up to 200,000 subscribers re-read; the 500-subscriber starting tier was not explicit in the extraction."),
     ("mailerlite", "Comfort", "annual"): (NOT_READ, "2026-12-18: the 10% annual discount was re-read, but the annual-billing monthly equivalent was not directly in the extraction."),
     ("mailerlite", "Power", "annual"): (NOT_READ, "2026-12-18: the 10% annual discount was re-read, but the annual-billing monthly equivalent was not directly in the extraction."),
     ("aweber", "Free", "*"): (RECONFIRMED, "2026-12-18: 500 subscribers and 3,000 sends/month re-read and matched."),
-    ("aweber", "Lite", "*"): (PARTIAL, "2026-12-18: prices and tier table re-read and matched; user count was not on the extracted documentation page."),
-    ("aweber", "Plus", "*"): (PARTIAL, "2026-12-18: prices and tier table re-read and matched; user count was not on the extracted documentation page."),
-    ("aweber", "Unlimited", "*"): (PRESENCE, "2026-12-18: the official pricing documentation page lists only Free/Lite/Plus (plus a hold package); other official AWeber pages still mention Unlimited at $899/month for large lists. Neither discontinued nor current can be asserted from text extraction alone."),
+    ("aweber", "Lite", "*"): (PARTIAL20, "2026-12-18: prices and tier table re-read and matched. 2026-12-20: plan display re-checked (Lite sends 10x the subscriber tier); starting prices were not re-read that day."),
+    ("aweber", "Plus", "*"): (PARTIAL20, "2026-12-18: prices and tier table re-read and matched. 2026-12-20: plan display re-checked (Plus sends 12x; $875 at the largest band shown); starting prices were not re-read that day."),
+    ("aweber", "Unlimited", "*"): (NOT_SHOWN20, "2026-12-20: no Unlimited card or mention on the official pricing page, even at the largest band shown (Plus $875). Other official pages have mentioned $899/month for large lists, so not shown is not recorded as discontinued -- and $899 is no longer carried as a current price."),
     ("constant-contact", "*", "*"): (RECONFIRMED, "2026-12-18: starting prices, annual figures and send multiples re-read and matched. The same extraction states an overage rate of $0.002 per send, which our site record does not yet carry; it is noted here only."),
-    ("campaign-monitor", "Lite", "*"): (NOT_READ, JS + " Starting prices in our record come from the vendor's own plan-comparison page (2026-11-29), because the pricing page prices are JavaScript-rendered. 2026-12-18: 2,500 sends re-read; the trial is stated as 500 contacts with a 500-email limit, the email limit being pending incorporation."),
-    ("campaign-monitor", "Essentials", "*"): (NOT_READ, JS + " Starting price from the vendor's own plan-comparison page (2026-11-29). 2026-12-18: unlimited sends re-read."),
-    ("campaign-monitor", "Premier", "*"): (NOT_READ, JS + " Starting price from the vendor's own plan-comparison page (2026-11-29). 2026-12-18: unlimited sends re-read."),
+    ("campaign-monitor", "Lite", "*"): (RECONFIRMED20, "2026-12-20 rendered-page check (logged out, from Japan, USD): 0-500 subscribers Lite $13 / Essentials $31 / Premier $171 on monthly billing, 501-2,500 at $47 / $74 / $182, 30-day trial covering 500 contacts and 500 emails. These replace our earlier starting figures ($12 / $29 / $159, from the vendor's plan-comparison page) as the current display; the earlier record's date, region and terms were not fixed tightly enough to call the difference a confirmed price change, so no change-log entry and no price-rise claim."),
+    ("campaign-monitor", "Essentials", "annual"): (RECONFIRMED20, "2026-12-20: $22.45/month billed annually was shown with an extra 20% off promotion, so treat this annual figure as promotional, not a list price. " + "2026-12-20 rendered-page check (logged out, from Japan, USD): 0-500 subscribers Lite $13 / Essentials $31 / Premier $171 on monthly billing, 501-2,500 at $47 / $74 / $182, 30-day trial covering 500 contacts and 500 emails. These replace our earlier starting figures ($12 / $29 / $159, from the vendor's plan-comparison page) as the current display; the earlier record's date, region and terms were not fixed tightly enough to call the difference a confirmed price change, so no change-log entry and no price-rise claim."),
+    ("campaign-monitor", "Essentials", "*"): (RECONFIRMED20, "2026-12-20 rendered-page check (logged out, from Japan, USD): 0-500 subscribers Lite $13 / Essentials $31 / Premier $171 on monthly billing, 501-2,500 at $47 / $74 / $182, 30-day trial covering 500 contacts and 500 emails. These replace our earlier starting figures ($12 / $29 / $159, from the vendor's plan-comparison page) as the current display; the earlier record's date, region and terms were not fixed tightly enough to call the difference a confirmed price change, so no change-log entry and no price-rise claim."),
+    ("campaign-monitor", "Premier", "*"): (RECONFIRMED20, "2026-12-20 rendered-page check (logged out, from Japan, USD): 0-500 subscribers Lite $13 / Essentials $31 / Premier $171 on monthly billing, 501-2,500 at $47 / $74 / $182, 30-day trial covering 500 contacts and 500 emails. These replace our earlier starting figures ($12 / $29 / $159, from the vendor's plan-comparison page) as the current display; the earlier record's date, region and terms were not fixed tightly enough to call the difference a confirmed price change, so no change-log entry and no price-rise claim."),
+    ("campaign-monitor", "Enterprise", "*"): (CUSTOM, "No public price; custom annual contract.", "2026-12-20"),
     ("emailoctopus", "Starter", "*"): (RECONFIRMED, "2026-12-18: 2,500 subscribers, 10,000 emails/month and free-plan caps re-read and matched."),
     ("emailoctopus", "Pro", "monthly"): (NOT_READ, "2026-12-18: the monthly-billing figure and the tier table sit behind a slider and were not in the extraction."),
     ("emailoctopus", "Pro", "annual"): (PARTIAL, "2026-12-18: $9/month billed yearly re-read; the higher tier prices in the price note were not in the extraction."),
     ("beehiiv", "Free", "*"): (RECONFIRMED, "2026-12-18: 2,500 subscribers, 1 seat and unlimited sends re-read and matched."),
     ("beehiiv", "Lite", "*"): (RECONFIRMED, "2026-12-18: $49/month on yearly billing at the 1,000-subscriber setting re-read and matched. No monthly-billing price is recorded, because none was verified."),
     ("beehiiv", "Pro", "*"): (RECONFIRMED, "2026-12-18: $95/month on yearly billing at the 1,000-subscriber setting re-read and matched. No monthly-billing price is recorded, because none was verified."),
-    ("sender", "Free Forever", "*"): (PARTIAL, "2026-12-18: 15,000 emails/month and 1 seat re-read; the 2,500-subscriber cap was not in the extraction."),
-    ("sender", "Standard", "*"): (NOT_READ, JS + " 2026-12-18: 12x sends and 3 seats re-read; the 20% annual discount was not in the extraction."),
-    ("sender", "Professional", "*"): (NOT_READ, JS + " 2026-12-18: 24x sends and 10 seats re-read; the 20% annual discount was not in the extraction."),
+    ("sender", "Free Forever", "*"): (PARTIAL20, "2026-12-18: 15,000 emails/month and 1 seat re-read. 2026-12-20: Sender's official pricing file (last updated 2026-12-10) re-read for the paid tiers; the file states the live slider prevails if they differ."),
+    ("sender", "Standard", "*"): (RECONFIRMED20, "2026-12-20: Sender's official pricing file (sender.net/pricing.md, last updated 2026-12-10) re-read -- starting prices, the 1,000 / 2,500 / 5,000 / 10,000 subscriber bands and annual billing at 20% off permanently, including at renewal. The file states the live slider prevails if they differ. Annual rows exist only where the file states a figure; 5,000 / 10,000 annual prices are not computed from the discount. Prices exclude VAT. No confirmed price change."),
+    ("sender", "Professional", "*"): (RECONFIRMED20, "2026-12-20: Sender's official pricing file (sender.net/pricing.md, last updated 2026-12-10) re-read -- starting prices, the 1,000 / 2,500 / 5,000 / 10,000 subscriber bands and annual billing at 20% off permanently, including at renewal. The file states the live slider prevails if they differ. Annual rows exist only where the file states a figure; 5,000 / 10,000 annual prices are not computed from the discount. Prices exclude VAT. No confirmed price change."),
     ("mailjet", "Free", "*"): (RECONFIRMED, "2026-12-18: 6,000 emails/month, 200/day and 1,000 contacts re-read and matched."),
     ("mailjet", "*", "annual"): (RECONFIRMED, "2026-12-18: annual-billing figure re-read and matched (page was in annual view)."),
     ("mailjet", "*", "monthly"): (NOT_READ, "2026-12-18: the page extraction was in annual-billing view only, so the monthly-billing figure was not directly re-read."),
@@ -143,12 +227,19 @@ STATUS = {
 
 
 def status_for(slug, plan, billing):
+    """(status, note, last check date). The date is the one embedded in a
+    dated status, an explicit third element, or the 2026-12-18 antenna run
+    -- a row the 2026-12-20 follow-up did not touch never claims that date."""
     for key in ((slug, plan, billing), (slug, plan, "*"),
                 (slug, "*", billing), (slug, "*", "*")):
         if key in STATUS:
-            return STATUS[key]
+            entry = STATUS[key]
+            if len(entry) == 3:
+                return entry
+            m = re.search(r"(\d{4}-\d{2}-\d{2})$", entry[0])
+            return entry[0], entry[1], (m.group(1) if m else ANTENNA_DATE)
     if billing == "custom":
-        return CUSTOM, "No public price; quote or sales contact only."
+        return CUSTOM, "No public price; quote or sales contact only.", ANTENNA_DATE
     raise KeyError(f"no antenna status defined for {slug}/{plan}/{billing}")
 
 
@@ -200,7 +291,9 @@ def row(**kw):
     r = {f: "" for f in FIELDS}
     r.update(kw)
     r["currency"] = "USD"
-    r["last_antenna_check"] = ANTENNA_DATE
+    r.setdefault("last_antenna_check", ANTENNA_DATE)
+    if not r["last_antenna_check"]:
+        r["last_antenna_check"] = ANTENNA_DATE
     return r
 
 
@@ -257,12 +350,33 @@ def core_rows(site):
                         checks.append(f"Brevo {plan} annual = {m.group(1)} per year from site price note (not divided)")
 
             for billing, price, unit in priced:
-                status, antenna = status_for(slug, plan, billing)
+                status, antenna, checked = status_for(slug, plan, billing)
                 if billing == "custom" and status not in (CUSTOM,):
                     status = CUSTOM
                 rows.append(row(**base, billing=billing, price_usd=price,
                                 price_unit=unit, verification_status=status,
-                                antenna_notes=antenna))
+                                antenna_notes=antenna,
+                                last_antenna_check=checked))
+
+            if (slug, plan) in EXTRA_TIERS:
+                fragments, bands = EXTRA_TIERS[(slug, plan)]
+                for frag in fragments:
+                    assert frag in note, f"{slug}/{plan} price note no longer states: {frag}"
+                for tier, billing, price in bands:
+                    status, antenna, checked = status_for(slug, plan, billing)
+                    band = dict(base)
+                    band["contacts_or_subscribers_tier"] = tier
+                    band["contacts_or_subscribers"] = (
+                        "501-2,500 subscribers" if slug == "campaign-monitor"
+                        else f"Up to {tier:,} subscribers (additional verified "
+                             f"band; the starting band is a separate row)")
+                    rows.append(row(**band, billing=billing, price_usd=price,
+                                    price_unit="per_month",
+                                    verification_status=status,
+                                    antenna_notes=antenna,
+                                    last_antenna_check=checked))
+                checks.append(f"{t['name']} {plan}: {len(bands)} additional "
+                              f"2026-12-20 tier rows asserted against the site price note")
     return rows, checks, data
 
 
@@ -286,7 +400,7 @@ def adjacent_rows(site):
                  "1 automation rule, 1 email campaign, 500 students.")
     for plan, price, contacts, sends, extra in systeme[1:]:
         billing = "free" if money(price) == 0 else "monthly"
-        status, antenna = status_for("systeme-io", plan, billing)
+        status, antenna, checked = status_for("systeme-io", plan, billing)
         notes = extra + ". No transaction fees on sales."
         if billing == "monthly":
             notes += (' Annual billing takes two months off the yearly total '
@@ -306,7 +420,7 @@ def adjacent_rows(site):
             users="", free_plan_available="true", free_plan_caps=free_caps,
             source_url="https://systeme.io/pricing",
             verified_date="2026-12-16", verification_status=status,
-            antenna_notes=antenna,
+            antenna_notes=antenna, last_antenna_check=checked,
             tool_billing_notes="Annual billing takes two months off the yearly total. Email sends are unlimited on every plan and there are no transaction fees on sales.",
             price_note="Monthly billing, as tabled at https://saasstackreview.com/email-tool-vs-all-in-one/ (Systeme.io official pricing page, verified 2026-12-16).",
             notes=notes))
@@ -318,7 +432,7 @@ def adjacent_rows(site):
              "SMS in the US and Canada $0.00747 per segment plus carrier "
              "fees; local phone number $1.15 per month.")
     for plan, price, subs, contacts_users, notes in ghl[1:]:
-        status, antenna = status_for("gohighlevel", plan, "monthly")
+        status, antenna, checked = status_for("gohighlevel", plan, "monthly")
         rows.append(row(
             tool="GoHighLevel", tool_slug="gohighlevel",
             dataset_scope="adjacent_all_in_one", plan=plan, billing="monthly",
@@ -331,7 +445,7 @@ def adjacent_rows(site):
             free_plan_caps="No free plan; plans start at $97/month with a 14-day free trial.",
             source_url="https://www.gohighlevel.com/pricing",
             verified_date="2026-12-16", verification_status=status,
-            antenna_notes=antenna,
+            antenna_notes=antenna, last_antenna_check=checked,
             tool_billing_notes="Phone numbers, SMS, emails sent and premium AI usage are charged separately, on top of the subscription, from a prepaid wallet.",
             price_note="Monthly billing, as tabled at https://saasstackreview.com/email-tool-vs-all-in-one/ (GoHighLevel official pricing page and help center, verified 2026-12-16). No annual price is recorded, because none was verified.",
             notes=notes + "." + usage))
@@ -360,7 +474,8 @@ def history_rows(site):
         })
     parser = TableParser()
     parser.feed(src)
-    coverage = [{"tool": r[0], "monitored_since": r[1],
+    coverage = [{"tool": (r[0][1:] if len(r[0]) > 1 and r[0][0].isupper() and r[0][0] == r[0][1].upper() else r[0]),  # drop the site's icon letter
+                 "monitored_since": r[1],
                  "recorded_events_in_our_log": r[2],
                  "log_url": SITE_URL + "price-change-history/"}
                 for r in parser.tables[0][1:]]
@@ -422,13 +537,20 @@ def main():
             "https://saasstackreview.com/price-change-history/",
         ],
         "site_database_verified_on": data.get("verifiedOn"),
-        "last_antenna_check": ANTENNA_DATE,
+        "snapshot_date": SNAPSHOT_DATE,
+        "last_antenna_check": RENDERED_DATE,
+        "antenna_run": ANTENNA_DATE + " (text extraction, 16/16 official pages)",
+        "rendered_follow_up": RENDERED_DATE + " (rendered-page / official-file checks of the six JavaScript-rendered price sets, HubSpot Starter, and AWeber / GetResponse plan display; logged out, from Japan, USD where offered)",
         "currency": "USD",
         "note": ("Every price was read on the vendor's own pricing or help "
-                 "pages on the verified_date of its row. Rows whose price "
-                 "could not be re-read in the 2026-12-18 antenna run say so "
-                 "in verification_status; empty prices are unverified or "
-                 "custom, never estimated. See README.md for column "
+                 "pages on the verified_date of its row. verification_status "
+                 "and last_antenna_check are per row: the 2026-12-20 follow-up "
+                 "re-read the six JavaScript-rendered price sets and produced "
+                 "no confirmed vendor price change, and rows it did not touch "
+                 "keep their 2026-12-18 status. Empty prices are custom, "
+                 "not shown, or unverified -- never estimated. Regional "
+                 "displays are labelled and kept separate from reference "
+                 "figures. See README.md for column "
                  "definitions and known limitations."),
         "records": [typed(r) for r in rows],
         "price_change_history": events,
@@ -448,6 +570,7 @@ def main():
         "by_billing": dict(Counter(r['billing'] for r in rows)),
         "by_status": dict(Counter(r['verification_status'] for r in rows)),
         "by_verified_date": dict(Counter(r['verified_date'] for r in rows)),
+        "by_last_check": dict(Counter(r['last_antenna_check'] for r in rows)),
         "empty_prices": [f"{r['tool']} / {r['plan']} / {r['billing']}"
                          for r in rows if r['price_usd'] == ""],
         "events": len(events), "coverage": len(coverage),

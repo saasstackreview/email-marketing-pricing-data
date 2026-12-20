@@ -15,10 +15,11 @@ This is the machine-readable form of the pricing database behind
 
 ## What is in it
 
-**86 price rows · 63 plans · 16 tools · 4 recorded price-change events**
-(snapshot built from the site source after the 2026-12-18 antenna run).
+**114 price rows · 63 plans · 16 tools · 4 recorded log events**
+(snapshot 2026-12-20: the 2026-12-18 antenna run plus a 2026-12-20
+rendered-page / official-file follow-up).
 
-- **Core 14 tools** (`dataset_scope = core_14`, 79 rows): HubSpot, Kit
+- **Core 14 tools** (`dataset_scope = core_14`, 107 rows): HubSpot, Kit
   (ConvertKit), GetResponse, Mailchimp, ActiveCampaign, Brevo, MailerLite,
   AWeber, Constant Contact, Campaign Monitor, EmailOctopus, beehiiv, Sender
   and Mailjet.
@@ -28,9 +29,11 @@ This is the machine-readable form of the pricing database behind
   accident. Their official prices were verified on 2026-12-16 for
   <https://saasstackreview.com/email-tool-vs-all-in-one/>, including
   GoHighLevel's metered usage rates, which sit on top of its plan price.
-- One row per **tool × plan × billing** (`free`, `monthly`, `annual`,
-  `custom`, `not_stated`), at the starting or included tier the vendor's
-  record states. Free-plan caps, contact/subscriber limits, send limits,
+- One row per **tool × plan × billing × band** (`free`, `monthly`, `annual`,
+  `custom`, `not_stated`). Most plans have the starting or included band
+  only; Kit, Sender and Campaign Monitor also carry the additional
+  subscriber bands re-read on 2026-12-20 (26 rows), because those were read
+  directly rather than inferred. It is still not a full tier matrix. Free-plan caps, contact/subscriber limits, send limits,
   user counts, the official source URL and the check date travel with each
   row.
 - A dated, sourced **price-change history** (price rises, new plans, plan
@@ -41,7 +44,7 @@ This is the machine-readable form of the pricing database behind
 
 | File | Contents |
 |---|---|
-| `pricing.csv` | The 86 price rows, one per tool × plan × billing. |
+| `pricing.csv` | The 114 price rows, one per tool × plan × billing × band. |
 | `pricing.json` | The same rows with typed values (`null` for empty), plus dataset metadata, the price-change history and the monitoring coverage. |
 | `price-change-history.csv` | 4 recorded events: date observed, date effective where the vendor states one, tool, change type, what changed, official source. |
 | `monitoring-coverage.csv` | The 14 monitored tools, since when, and what our log has caught for each. |
@@ -49,6 +52,54 @@ This is the machine-readable form of the pricing database behind
 | `UPDATE.md` | How a confirmed antenna change gets into this dataset. |
 | `QA.md` | Counts, reconciliation checks against the live site source, and what was left empty and why. |
 | `LICENSE` | CC BY 4.0, attribution form, trademark note. |
+
+## What changed in the 2026-12-20 snapshot
+
+The six JavaScript-rendered price sets the 2026-12-18 text antenna could not
+read — Kit, Mailchimp, ActiveCampaign, Brevo, Campaign Monitor and Sender —
+were re-read on 2026-12-20 in rendered-page or official-file checks (logged
+out, viewed from Japan, USD selected where a currency switch was offered),
+along with HubSpot Starter's list price and AWeber's and GetResponse's plan
+display. **No confirmed vendor price change came out of it.** What did come
+out, labelled as exactly what it is:
+
+- **A correction of our own record (Kit).** Our earlier log entry recording a
+  Kit Commerce fee change to 0.6% + card processing was wrong. The selling
+  fee on Kit's official pages is 3.5% + $0.30 per transaction on all plans
+  (Paid Recommendations 23.5%), and we have no vendor-dated evidence of a fee
+  change. Kit's paid bands at 1,000 / 3,000 / 5,000 / 10,000 subscribers are
+  now rows — including Creator $89/month at 5,000 ($75 billed yearly), which
+  we had removed on 2026-12-19 for having no source and have now read on the
+  official page.
+- **A current-display update, not a price rise (Campaign Monitor).** 0-500
+  subscribers: Lite $13 / Essentials $31 / Premier $171 monthly, replacing
+  our earlier $12 / $29 / $159 from the vendor's plan-comparison page. The
+  earlier record's date, region and terms were not fixed tightly enough to
+  call the difference a confirmed change, so there is no change-log entry.
+  Essentials annual $22.45 was shown with an extra 20% off promotion and is
+  flagged promotional.
+- **Regional pricing kept separate (Mailchimp).** Paid rows now carry the
+  official-guide figures — Essentials $13, Standard $20, Premium $350 — with
+  the region not stated, as one consistent reference and not as a confirmed
+  US price. From Japan, after switching the display from JPY to USD, the
+  pricing page showed $7.99 / $11.68 at 500 contacts and $233.54 at 10,000;
+  those regional figures sit in the price notes and are never mixed into
+  comparisons.
+- **Not shown is not discontinued (three displays).** Brevo Enterprise showed
+  "Custom price" with no starting figure (our earlier $2,499 is gone);
+  AWeber's pricing page showed no Unlimited card even at the largest band
+  (the old $899 is no longer a current price); GetResponse showed no free
+  plan, only a 14-day trial. Each keeps a row with no price and a status that
+  says so. ActiveCampaign showed annual billing only, so it has no monthly
+  rows. HubSpot Starter's $7 turned out to be a limited-time offer beside a
+  $20/seat list price.
+- **Sender bands** at 1,000 / 2,500 / 5,000 / 10,000 subscribers from its
+  official pricing file (Standard $39 at 5,000, $69 at 10,000; Professional
+  $79 / $127). Annual rows exist only where the file states a figure.
+
+Rows the follow-up did not touch keep their 2026-12-18 status and check date.
+86 rows became 114 mostly because verified bands are now rows, not because
+26 prices changed.
 
 ## How the data is collected
 
@@ -62,16 +113,16 @@ This is the machine-readable form of the pricing database behind
 3. **Unverifiable fields stay empty.** Where a vendor does not publish a
    price, or we could not read it, the field is empty (`null` in JSON) and the
    row says so. Nothing is estimated, interpolated or divided into an
-   invented equivalent — Brevo's annual prices, for example, stay yearly
-   totals (`price_unit = per_year`) instead of becoming made-up monthly
-   figures.
+   invented equivalent — Sender's 5,000 / 10,000 annual prices, for example,
+   are not computed from its 20% annual discount, because the official file
+   does not state them.
 4. **Promotions are not budgeted.** List prices are recorded; limited-time
    offers are described in `price_note` where we saw them.
 5. **When a vendor's own pages disagree**, we keep the pricing-page figure and
    note the discrepancy in the row until the vendor resolves it. One stated
-   exception: Campaign Monitor's starting prices come from the vendor's own
-   plan-comparison page, because its pricing-page prices are
-   JavaScript-rendered and were not readable (see the rows' `antenna_notes`).
+   exception: Mailchimp's paid figures come from the vendor's official guide
+   (region not stated), because the pricing page viewed from Japan shows
+   regional prices; the regional display is recorded separately in the rows.
 6. **Large moves get re-verified before publication.** A detected change
    larger than 20% is flagged for re-verification, so a misread page does not
    become a published price.
@@ -84,16 +135,16 @@ This is the machine-readable form of the pricing database behind
 ## Verification dates and update frequency
 
 - First full verification round: **2026-11-29/30** (14 core tools).
-- Re-verified **2026-12-11**: HubSpot, MailerLite, EmailOctopus, Sender,
-  Brevo.
+- Re-verified **2026-12-11**: HubSpot, MailerLite, EmailOctopus (Sender and
+  Brevo were re-read again on 2026-12-20).
 - Systeme.io and GoHighLevel verified **2026-12-16**.
 - **Price antenna, twice a week (Tuesday and Friday):** the official pricing
   page of every tracked tool is re-fetched and diffed against the record.
-  The run behind this snapshot was **2026-12-18** — 16 of 16 pages fetched,
-  starting and main prices readable for 10 tools, paid prices not readable
-  for 6 (see limitations). No confirmed price rise or free-plan reduction
-  came out of that run, and the unreadable tools are **not** claimed to be
-  unchanged.
+  The 2026-12-18 run fetched 16 of 16 pages and could not read paid prices
+  for 6 JavaScript-rendered pages; those six, plus HubSpot Starter and the
+  AWeber / GetResponse plan display, were re-read on **2026-12-20** in
+  rendered-page or official-file checks. No confirmed vendor price change
+  came out of either run (see the snapshot note above for what did).
 - `last_antenna_check` is the antenna date; `verification_status` says what
   that run could and could not establish for the row. A confirmed change is
   entered in the price-change log with its official source, and the dataset
@@ -103,49 +154,43 @@ This is the machine-readable form of the pricing database behind
 
 ## Known limitations — read this before citing
 
-- **Six tools' paid prices were not re-readable on 2026-12-18** because they
-  are JavaScript-rendered: **Kit, Mailchimp, ActiveCampaign, Brevo, Campaign
-  Monitor and Sender**. Their rows keep the earlier verified figure and
-  `verified_date`, with `verification_status =
-  verified_prior_antenna_not_read_2026-12-18`. Treat them as "verified on
-  the stated date, not re-confirmed since", not as current.
-- **HubSpot Starter is unresolved.** Our record is the $20/seat list price
-  verified 2026-12-11; the 2026-12-18 extraction of the official page showed
-  only a $7/month display price, with no list price or promotion terms
-  visible. Whether a promotion continues or the list price changed needs a
-  rendered-page check. The row is marked unresolved rather than quietly
-  repriced.
-- **AWeber Unlimited ($899/month) is presence-unconfirmed.** The official
-  pricing documentation page now lists only Free/Lite/Plus (plus a hold
-  package), while other official AWeber pages still mention Unlimited at
-  $899 for large lists. Neither "discontinued" nor "current" is asserted.
-- **Mailchimp Essentials and Premium starting prices are empty.** They could
-  not be verified from the official pages. The 200,000-contact figure in our
-  earlier Premium record is also weakly supported by the current comparison
-  table, which gives the Premium maximum as a custom plan; the row says so.
-- **Partial re-reads are labelled partial.** Examples: MailerLite's and
-  EmailOctopus's slider tiers, Mailjet's monthly figures (the page was in
-  annual view), GetResponse's free-plan caps, HubSpot's onboarding fees,
-  Systeme.io's comparison-table detail and GoHighLevel's usage rates were
-  not in the 2026-12-18 extraction. `antenna_notes` states, row by row, what
-  was and was not re-read.
-- **Pending items are notes, not data.** A few things the antenna saw are
-  recorded only in `antenna_notes` until they are confirmed and incorporated
-  into the site record: GetResponse labelling its custom tier "Enterprise"
-  (our record: MAX) and stating 5 Creator users, Constant Contact's $0.002
-  per-send overage rate, and Campaign Monitor's 500-email trial limit.
-- **Starting and included tiers, not a full tier matrix.** Most tools price
-  by list size. This dataset records the tier the recorded price refers to
-  (`contacts_or_subscribers_tier`, empty where our record states none — for
-  example Constant Contact's starting contact counts) and keeps higher
-  verified tiers in `price_note` where we have them (Kit, EmailOctopus,
-  Sender, AWeber). It is not a complete price ladder for every list size, and
-  rows are only comparable at the tiers they state.
+- **Rendered checks were viewed from Japan.** The 2026-12-20 checks were
+  logged out, from Japan, with USD selected where offered. Some vendors show
+  regional prices (Mailchimp demonstrably does; Brevo first showed JPY), so a
+  figure read that day may differ from a US display. Where that applies, the
+  row says so; Mailchimp's paid rows use official-guide figures with the
+  region not stated, and the Japan USD display is kept separate in the notes.
+- **Not-shown plans have no price, on purpose.** AWeber Unlimited and
+  GetResponse Free were not shown on the official pricing pages on
+  2026-12-20, and Brevo Enterprise showed "Custom price" with no figure.
+  Neither "discontinued" nor "current at the old price" is asserted.
+- **Seven rows were still not re-read on 2026-12-18 and were not in the
+  2026-12-20 follow-up**: HubSpot Professional monthly ($890), MailerLite's
+  annual equivalents, EmailOctopus Pro monthly, and Mailjet's monthly
+  figures (the page was in annual view). They keep their earlier verified
+  figure and date and are not claimed to be unchanged.
+- **One annual figure is promotional.** Campaign Monitor Essentials
+  $22.45/month billed annually was shown with an extra 20% off promotion.
+- **Partial re-reads are labelled partial.** Examples: Kit's and Brevo's
+  free caps, AWeber's starting prices, GetResponse Creator's price,
+  HubSpot's onboarding fees, Systeme.io's comparison-table detail and
+  GoHighLevel's usage rates were not re-read in the latest check of their
+  tool. `antenna_notes` states, row by row, what was and was not re-read.
+- **Pending items are notes, not data.** Constant Contact's $0.002 per-send
+  overage rate, seen on 2026-12-18, is still only in `antenna_notes` until it
+  is incorporated into the site record.
+- **Verified bands, not a full tier matrix.** Most tools price by list size.
+  Kit, Sender and Campaign Monitor carry the bands re-read on 2026-12-20 as
+  rows; older bands (EmailOctopus, AWeber) stay in `price_note`, and
+  `contacts_or_subscribers_tier` is empty where our record states none (for
+  example Constant Contact's starting contact counts). Rows are only
+  comparable at the tiers they state, and a missing band is not a price of
+  zero or an invitation to interpolate.
 - **Send limits are not one shape.** Some are fixed monthly volumes, some are
   multiples of your contact tier, some are unlimited, and GoHighLevel's are
   metered. `send_limits` keeps the recorded form instead of forcing a false
-  common unit. ActiveCampaign's send limits are empty: our official-page
-  record does not state them.
+  common unit. ActiveCampaign's multiples (10x / 10x / 12x / 15x) were read
+  on 2026-12-20.
 - **USD, taxes not normalized.** Tax and VAT treatment differs by vendor and
   buyer location (some records note it, e.g. Sender prices exclude VAT).
   Regional pricing, currency conversion, nonprofit and other discounts are
@@ -153,7 +198,8 @@ This is the machine-readable form of the pricing database behind
 - **Short change log.** Monitoring began 2026-11-29 (Sender and Mailjet:
   2026-11-30). Earlier changes appear only when an official vendor source
   dates them. Four events is a record of what one log has caught in that
-  window — not a market-wide rate of price rises.
+  window — not a market-wide rate of price rises. One of the four events is
+  a correction of our own record, not a vendor change.
 - **No total-cost claim in a price row.** Onboarding fees, extra-contact
   blocks, usage wallets, add-ons and migration work are in the notes where
   verified. A plan price alone is rarely the bill.
@@ -164,13 +210,13 @@ Attribution with a link is required by the license, and the verification date
 is what makes the figure honest. Suggested form:
 
 > Pricing data: SaaS Stack Review (https://saasstackreview.com/), verified on
-> official vendor pages, 2026-11-29 to 2026-12-16, antenna check 2026-12-18.
+> official vendor pages, 2026-11-29 to 2026-12-20, snapshot 2026-12-20.
 
 For a single figure, cite its own date and link the page it came from, e.g.:
 
 > Sender Standard $9/month at up to 500 subscribers — SaaS Stack Review
 > pricing database (https://saasstackreview.com/pricing-database/sender/),
-> verified 2026-12-11.
+> verified 2026-12-20.
 
 If you republish the dataset or a derivative, keep the attribution, the
 license notice, and a note of what you changed. If a vendor page disagrees
@@ -209,9 +255,9 @@ their use here is descriptive and implies no endorsement.
 | `tool_slug` | Stable slug; the site record is `https://saasstackreview.com/pricing-database/<tool_slug>/` for core tools. |
 | `dataset_scope` | `core_14` (the pricing database) or `adjacent_all_in_one` (Systeme.io, GoHighLevel). |
 | `plan` | Plan name in our site record. Pending renames are in `antenna_notes`, not silently applied. |
-| `billing` | `free`, `monthly`, `annual`, `custom` (quote only), `not_stated` (price unverified, left empty). |
+| `billing` | `free`, `monthly`, `annual`, `custom` (quote only), `not_stated` (no price shown, left empty). |
 | `price_usd` | Recorded price in USD. Empty for custom and unverified prices. Never estimated. |
-| `price_unit` | `per_month`, `per_seat_per_month` (HubSpot Starter), or `per_year` (Brevo annual totals). Read it with `billing`: `annual` + `per_month` is a monthly figure billed annually. |
+| `price_unit` | `per_month` or `per_seat_per_month` (HubSpot Starter). The 2026-12-18 snapshot's Brevo `per_year` totals were replaced by stated monthly equivalents. Read it with `billing`: `annual` + `per_month` is a monthly figure billed annually. |
 | `currency` | Always `USD`. |
 | `pricing_model` | What the price scales with (subscriber tier, email volume, seats, sub-accounts, …). |
 | `contacts_or_subscribers_tier` | Contact/subscriber count the recorded price or cap refers to, only where the site record states one explicitly. Empty otherwise; see the text field for storage vs. included contacts. |
@@ -222,7 +268,7 @@ their use here is descriptive and implies no endorsement.
 | `free_plan_caps` | Tool-level free-plan caps, or the no-free-plan/trial terms. Repeated on each of the tool's rows so a row stands alone. |
 | `source_url` | The vendor's official pricing (or pricing documentation) page. Never an affiliate link. |
 | `verified_date` | Date this row's figures were read on the official page. |
-| `last_antenna_check` | Date of the antenna run behind `verification_status` (2026-12-18 in this snapshot). |
+| `last_antenna_check` | Date of the antenna run behind `verification_status` (per row: 2026-12-18 or 2026-12-20 in this snapshot). |
 | `verification_status` | See below. |
 | `antenna_notes` | What the antenna run re-read, could not read, or left pending for this row. |
 | `tool_billing_notes` | Tool-level billing terms: annual discounts, nonprofit discounts, VAT, tier-change and overage behaviour, usage wallets. |
@@ -233,13 +279,14 @@ their use here is descriptive and implies no endorsement.
 
 | Value | Meaning |
 |---|---|
+| `verified_rendered_page_or_official_file_2026-12-20` | Re-read on 2026-12-20 in a rendered-page check (logged out, from Japan, USD where offered) or the vendor's official pricing file. |
+| `verified_official_guide_region_not_stated_2026-12-20` | Mailchimp paid figures from the official guide, region not stated; the regional Japan display is in the price note, kept separate. |
+| `verified_partially_reconfirmed_2026-12-20` | Part of the row was re-checked on 2026-12-20 (display, users, send multiples); the price itself rests on the earlier check stated in the note. |
+| `not_shown_on_pricing_page_2026-12-20` | The plan was not shown on the official pricing page that day. No price asserted; not a discontinuation claim. |
 | `verified_antenna_reconfirmed_2026-12-18` | Verified on `verified_date`, and the 2026-12-18 antenna extraction re-read the figure and it matched. |
-| `verified_antenna_partially_reconfirmed_2026-12-18` | The main figure re-read and matched; some recorded detail (fees, tiers, user counts, usage rates) was not in the extraction. |
-| `verified_prior_antenna_not_read_2026-12-18` | Verified on `verified_date`; the antenna could not read the figure (JavaScript rendering, slider, or billing-view). Not a claim that it is unchanged. |
-| `verified_prior_antenna_unresolved_2026-12-18` | The antenna saw something that does not settle the figure (HubSpot Starter display price). Earlier verified figure kept, flagged. |
-| `verified_prior_presence_unconfirmed_2026-12-18` | The plan itself could not be confirmed as current or discontinued (AWeber Unlimited). |
-| `custom_quote_no_public_price` | Quote or sales contact only; no public price exists in our record. |
-| `price_unverified_left_empty` | A price presumably exists but we could not verify it from official pages, so it is empty. |
+| `verified_antenna_partially_reconfirmed_2026-12-18` | The main figure re-read and matched; some recorded detail was not in the extraction. |
+| `verified_prior_antenna_not_read_2026-12-18` | Verified on `verified_date`; the antenna could not read the figure and the 2026-12-20 follow-up did not cover it. Not a claim that it is unchanged. |
+| `custom_quote_no_public_price` | Quote, sales contact or "custom price" only; no public figure in our record. |
 
 ### `price-change-history.csv`
 
