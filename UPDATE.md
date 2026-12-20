@@ -121,7 +121,7 @@ previous snapshot's QA.
 ## 6. Publish and announce
 
 1. Update the README snapshot line (counts, antenna date, limitations) and
-   the LICENSE attribution example dates if the window moved.
+   the NOTICE.md attribution example dates if the window moved.
    In the same pass, update the row count and snapshot date everywhere the
    site carries them — the home page stat, the pricing-database stat,
    how-we-verify-pricing's open-dataset section, and About — so the site and

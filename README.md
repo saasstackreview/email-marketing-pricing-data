@@ -1,17 +1,63 @@
 # Email Marketing and CRM Tool Pricing — Verified Dataset
 
-Plan-by-plan pricing for email marketing and CRM tools, read on each vendor's
-own pricing or help pages, with the verification date and the verification
-status of every single figure attached to the figure itself.
+Plan-by-plan email marketing and CRM pricing as an open dataset — CSV and
+JSON, free to use commercially under CC BY 4.0. Every price, free-plan
+limit, contact cap and send limit was read on the vendor's own pricing or
+help pages, and every row carries its official source URL, the date it was
+verified, and how far the latest re-check actually got. Rows we could not
+re-read say so; nothing is estimated to fill a table.
+
+Official pricing pages are re-fetched and diffed twice a week (Tuesday and
+Friday). This dataset is regenerated whenever a confirmed change lands, and
+whenever a check moves a row's verification status — see
+[UPDATE.md](UPDATE.md). A quiet week therefore means "no confirmed change",
+not "nobody looked", and the check dates in the rows are the evidence.
 
 Published by **SaaS Stack Review** — <https://saasstackreview.com/>
 Contact: hello@saasstackreview.com
-License: **CC BY 4.0** (attribution required, see [LICENSE](LICENSE))
+License: **CC BY 4.0** (attribution required, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md))
 
 This is the machine-readable form of the pricing database behind
 <https://saasstackreview.com/pricing-database/>, the price-change log at
 <https://saasstackreview.com/price-change-history/> and the method page at
 <https://saasstackreview.com/how-we-verify-pricing/>.
+
+## Download and use it
+
+No account, no key, no email gate:
+
+- `pricing.csv` — <https://raw.githubusercontent.com/saasstackreview/email-marketing-pricing-data/main/pricing.csv>
+- `pricing.json` — <https://raw.githubusercontent.com/saasstackreview/email-marketing-pricing-data/main/pricing.json>
+- `price-change-history.csv` — <https://raw.githubusercontent.com/saasstackreview/email-marketing-pricing-data/main/price-change-history.csv>
+
+```python
+import pandas as pd
+
+pricing = pd.read_csv(
+    "https://raw.githubusercontent.com/saasstackreview/"
+    "email-marketing-pricing-data/main/pricing.csv"
+)
+
+# Mailchimp pricing, plan by plan, with the date each figure was verified
+mailchimp = pricing[pricing.tool_slug == "mailchimp"][
+    ["plan", "billing", "price_usd", "contacts_or_subscribers_tier",
+     "verified_date", "verification_status", "source_url"]
+]
+
+# Free-plan limits across every tool in the set
+free_plans = pricing.drop_duplicates("tool_slug")[
+    ["tool", "free_plan_available", "free_plan_caps"]
+]
+```
+
+Two rules keep the numbers true downstream: read `price_usd` together with
+`billing`, `price_unit` and the tier the row states, and keep
+`verified_date` and `verification_status` attached to any figure you
+republish. An empty price means the vendor does not publish one, or we
+could not read it — never zero, and never an invitation to interpolate.
+Dated snapshots are also published as
+[releases](https://github.com/saasstackreview/email-marketing-pricing-data/releases)
+if you need a fixed version to cite.
 
 ## What is in it
 
@@ -19,10 +65,22 @@ This is the machine-readable form of the pricing database behind
 (snapshot 2026-12-20: the 2026-12-18 antenna run plus a 2026-12-20
 rendered-page / official-file follow-up).
 
-- **Core 14 tools** (`dataset_scope = core_14`, 107 rows): HubSpot, Kit
-  (ConvertKit), GetResponse, Mailchimp, ActiveCampaign, Brevo, MailerLite,
-  AWeber, Constant Contact, Campaign Monitor, EmailOctopus, beehiiv, Sender
-  and Mailjet.
+- **Core 14 tools** (`dataset_scope = core_14`), each with its full record —
+  plans, limits, source and check date — on the site:
+  [HubSpot](https://saasstackreview.com/pricing-database/hubspot/),
+  [Kit (ConvertKit)](https://saasstackreview.com/pricing-database/kit/),
+  [GetResponse](https://saasstackreview.com/pricing-database/getresponse/),
+  [Mailchimp](https://saasstackreview.com/pricing-database/mailchimp/),
+  [ActiveCampaign](https://saasstackreview.com/pricing-database/activecampaign/),
+  [Brevo](https://saasstackreview.com/pricing-database/brevo/),
+  [MailerLite](https://saasstackreview.com/pricing-database/mailerlite/),
+  [AWeber](https://saasstackreview.com/pricing-database/aweber/),
+  [Constant Contact](https://saasstackreview.com/pricing-database/constant-contact/),
+  [Campaign Monitor](https://saasstackreview.com/pricing-database/campaign-monitor/),
+  [EmailOctopus](https://saasstackreview.com/pricing-database/emailoctopus/),
+  [beehiiv](https://saasstackreview.com/pricing-database/beehiiv/),
+  [Sender](https://saasstackreview.com/pricing-database/sender/) and
+  [Mailjet](https://saasstackreview.com/pricing-database/mailjet/).
 - **Adjacent all-in-one platforms** (`dataset_scope = adjacent_all_in_one`,
   7 rows): Systeme.io and GoHighLevel. These are not email tools and are kept
   in a separate scope so they never pollute an email-tool comparison by
@@ -40,6 +98,22 @@ rendered-page / official-file follow-up).
   renames, fee and billing-term changes) plus the **monitoring coverage**
   table, so "no change documented" always comes with the window it refers to.
 
+## What you can answer with it
+
+- What a plan costs at the contact or subscriber tier the vendor actually
+  states, on monthly and annual billing, without a promotional price mixed in.
+- How free-plan limits compare — contacts, sends, users, branding — and
+  which tools have no free plan at all, only a trial.
+- Where the pricing model changes the answer: per contact, per email sent,
+  per seat, or metered usage on top of a plan price.
+- What has changed since monitoring began on 2026-11-29, from the dated
+  price-change history — including one correction of our own record,
+  labelled as such.
+
+What it will not answer: a price at a tier no official page stated, a
+deliverability or ease-of-use ranking, or a total bill from a plan price
+alone. The limitations section below is specific about each gap.
+
 ## Files
 
 | File | Contents |
@@ -51,7 +125,9 @@ rendered-page / official-file follow-up).
 | `build_dataset.py` | The extraction script. The dataset is generated from the site source, not hand-typed; the script documents every reconciliation it makes. |
 | `UPDATE.md` | How a confirmed antenna change gets into this dataset. |
 | `QA.md` | Counts, reconciliation checks against the live site source, and what was left empty and why. |
-| `LICENSE` | CC BY 4.0, attribution form, trademark note. |
+| `LICENSE` | CC BY 4.0 legal code. |
+| `NOTICE.md` | What is licensed, attribution form, trademark note, no warranty. |
+| `CITATION.cff` | Machine-readable citation metadata. |
 
 ## What changed in the 2026-12-20 snapshot
 
@@ -244,7 +320,7 @@ The compilation — selection, structure, verification status and notes — is
 licensed **CC BY 4.0**: <https://creativecommons.org/licenses/by/4.0/>.
 Use it commercially, adapt it, redistribute it, with attribution to SaaS
 Stack Review and a link to <https://saasstackreview.com/>. See
-[LICENSE](LICENSE). Vendor and product names are trademarks of their owners;
+[LICENSE](LICENSE) and [NOTICE.md](NOTICE.md). Vendor and product names are trademarks of their owners;
 their use here is descriptive and implies no endorsement.
 
 ## Column definitions (`pricing.csv` / `pricing.json` records)

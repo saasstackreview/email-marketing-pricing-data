@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use this dataset, please cite it as below, and keep the verification date with any figure you republish."
+type: dataset
+title: "Email Marketing and CRM Tool Pricing — Verified Dataset"
+abstract: >-
+  Plan-by-plan pricing for 16 email marketing, CRM and adjacent all-in-one
+  tools, read on official vendor pricing and help pages. Every row carries
+  its official source URL, verification date and verification status;
+  unverifiable fields are left empty rather than estimated. Includes a dated
+  price-change history and the monitoring coverage behind it. Official pages
+  are re-checked twice a week.
+authors:
+  - name: "SaaS Stack Review"
+    website: "https://saasstackreview.com/"
+    email: "hello@saasstackreview.com"
+repository-code: "https://github.com/saasstackreview/email-marketing-pricing-data"
+url: "https://saasstackreview.com/pricing-database/"
+license: CC-BY-4.0
+version: "2026-12-20"
+date-released: 2026-12-20
+keywords:
+  - email marketing pricing
+  - SaaS pricing dataset
+  - CRM pricing
+  - free plan limits
+  - price change history
+  - open data
